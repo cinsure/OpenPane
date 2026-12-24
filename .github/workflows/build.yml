@@ -1,0 +1,36 @@
+name: Build macOS App
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify Swift toolchain
+        run: swift --version
+
+      - name: Build and package OpenPane.app
+        run: |
+          chmod +x scripts/build-app.sh
+          ./scripts/build-app.sh release
+          plutil -lint dist/OpenPane.app/Contents/Info.plist
+          codesign --verify --deep --strict dist/OpenPane.app
+
+      - name: Zip OpenPane.app artifact
+        run: |
+          cd dist
+          ditto -c -k --sequesterRsrc --keepParent OpenPane.app OpenPane-macOS.zip
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: OpenPane-macOS
+          path: dist/OpenPane-macOS.zip
