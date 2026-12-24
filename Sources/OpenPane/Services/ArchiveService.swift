@@ -90,17 +90,18 @@ final class ArchiveService {
         for rawLine in output.split(separator: "\n") {
             let line = String(rawLine)
             // Skip header/summary lines
-            if line.hasPrefix("Archive:") || line.contains("bytes uncompressed") {
+            if line.hasPrefix("Archive:") || line.hasPrefix("Zip file size:") || line.contains("bytes uncompressed") {
                 continue
             }
-            // Format: perms version os size type compressed method YYYYMMDD.HHMMSS path...
+            // Format: perms version os size type method YYYYMMDD.HHMMSS path...
             // Example: -rw-r--r--  3.0 unx     1234 tx defN 20261224.113000 folder/file.txt
-            let parts = line.split(maxSplits: 8, omittingEmptySubsequences: true, whereSeparator: { $0 == " " || $0 == "\t" })
-            guard parts.count == 9 else { continue }
+            let parts = line.split(maxSplits: 7, omittingEmptySubsequences: true, whereSeparator: { $0 == " " || $0 == "\t" })
+            guard parts.count == 8 else { continue }
             let perms = String(parts[0])
             let size = Int64(parts[3]) ?? 0
-            let rawDate = String(parts[7])
-            let entryPath = String(parts[8])
+            let rawDate = String(parts[6])
+            let entryPath = String(parts[7])
+            guard rawDate.contains(".") else { continue }
 
             // Ignore macOS __MACOSX resource fork noise
             if entryPath.hasPrefix("__MACOSX/") || entryPath == "__MACOSX" {

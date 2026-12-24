@@ -43,7 +43,7 @@ struct FileItem: Identifiable, Hashable, Sendable {
     }()
 
     static func from(url: URL) -> FileItem? {
-        let keys: Set<URLResourceKey> = [
+        let coreKeys: Set<URLResourceKey> = [
             .nameKey,
             .isDirectoryKey,
             .isPackageKey,
@@ -51,11 +51,10 @@ struct FileItem: Identifiable, Hashable, Sendable {
             .isSymbolicLinkKey,
             .fileSizeKey,
             .contentModificationDateKey,
-            .creationDateKey,
-            .localizedTypeDescriptionKey
+            .creationDateKey
         ]
 
-        guard let values = try? url.resourceValues(forKeys: keys) else {
+        guard let values = try? url.resourceValues(forKeys: coreKeys) else {
             return nil
         }
 
@@ -67,7 +66,9 @@ struct FileItem: Identifiable, Hashable, Sendable {
         let size = Int64(values.fileSize ?? 0)
         let modDate = values.contentModificationDate
         let createDate = values.creationDate
-        let typeDesc = values.localizedTypeDescription ?? (isDir ? "Folder" : "Document")
+        let localizedType = (try? url.resourceValues(forKeys: [.localizedTypeDescriptionKey]).localizedTypeDescription)
+            ?? (!isDir && !url.pathExtension.isEmpty ? UTType(filenameExtension: url.pathExtension)?.localizedDescription : nil)
+        let typeDesc = localizedType ?? (isDir ? "Folder" : "Document")
 
         return FileItem(
             url: url,

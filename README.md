@@ -1,6 +1,11 @@
 # OpenPane
 
-一个轻量、现代、原生 Swift 编写的 **macOS 多窗格文件管理器**（开源替代访达 / QSpace 风格，融合 Windows 资源管理器操作直觉）。
+![macOS 14.0+](https://img.shields.io/badge/macOS-14.0%2B-000000?logo=apple)
+![Swift 5.10+](https://img.shields.io/badge/Swift-5.10%2B-F05138?logo=swift&logoColor=white)
+[![Build & Test](https://github.com/cinsure/OpenPane/actions/workflows/build.yml/badge.svg)](https://github.com/cinsure/OpenPane/actions/workflows/build.yml)
+![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)
+
+一个轻量、现代、原生 Swift 编写的 **macOS 多窗格文件管理器**（开源替代访达 / QSpace 风格，融合 Windows 资源管理器操作直觉），零第三方依赖。
 
 ## 核心特性 (v0.2.0)
 
@@ -61,10 +66,23 @@ open dist/OpenPane.app
 
 # 方式 2：使用 SwiftPM 直接编译运行
 swift run OpenPane
+
+# 运行单元测试
+swift test
 ```
 
-也可以直接用 Xcode 打开 `Package.swift` 进行开发和调试。详见 [AGENTS.md](AGENTS.md) 与 [ROADMAP.md](ROADMAP.md)。
+也可以直接用 Xcode 打开 `Package.swift` 进行开发和调试。更多文档请参见：
+- 贡献指南：[CONTRIBUTING.md](CONTRIBUTING.md)
+- 版本变更：[CHANGELOG.md](CHANGELOG.md)
+- 演进路线：[ROADMAP.md](ROADMAP.md)
+- 架构规范：[AGENTS.md](AGENTS.md)
+- 安全策略：[SECURITY.md](SECURITY.md)
+
+## 关于与联系
+
+- **power by Cinsure**
+- 联系邮箱：Cinsure@126.com
 
 ## License
 
-MIT
+[MIT](LICENSE) © 2026 Cinsure

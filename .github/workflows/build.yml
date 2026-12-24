@@ -1,4 +1,4 @@
-name: Build macOS App
+name: Build & Test macOS App
 
 on:
   push:
@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 jobs:
-  build:
+  build-and-test:
     runs-on: macos-15
     steps:
       - name: Checkout repository
@@ -16,6 +16,9 @@ jobs:
 
       - name: Verify Swift toolchain
         run: swift --version
+
+      - name: Run unit tests
+        run: swift test
 
       - name: Build and package OpenPane.app
         run: |

@@ -62,6 +62,8 @@ cat > "$BUNDLE_DIR/Contents/Info.plist" <<'PLIST'
     <string>14.0</string>
     <key>NSHighResolutionCapable</key>
     <true/>
+    <key>NSHumanReadableCopyright</key>
+    <string>power by Cinsure · Cinsure@126.com</string>
     <key>NSPrincipalClass</key>
     <string>NSApplication</string>
 </dict>

@@ -174,12 +174,12 @@ enum BatchRenameService {
                 transformedStem = stem.localizedCapitalized
             case .snake:
                 transformedStem = stem
-                    .replacingOccurrences(of: "[^a-zA-Z0-9\\u{4e00}-\\u{9fff}]+", with: "_", options: .regularExpression)
+                    .replacingOccurrences(of: "[^a-zA-Z0-9\u{4e00}-\u{9fff}]+", with: "_", options: .regularExpression)
                     .trimmingCharacters(in: CharacterSet(charactersIn: "_"))
                     .lowercased()
             case .kebab:
                 transformedStem = stem
-                    .replacingOccurrences(of: "[^a-zA-Z0-9\\u{4e00}-\\u{9fff}]+", with: "-", options: .regularExpression)
+                    .replacingOccurrences(of: "[^a-zA-Z0-9\u{4e00}-\u{9fff}]+", with: "-", options: .regularExpression)
                     .trimmingCharacters(in: CharacterSet(charactersIn: "-"))
                     .lowercased()
             }

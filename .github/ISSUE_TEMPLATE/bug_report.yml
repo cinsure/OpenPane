@@ -1,0 +1,51 @@
+name: Bug Report / 问题反馈
+description: 报告 OpenPane 中的 Bug 或异常行为 / Report a bug in OpenPane
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈问题！请尽量提供完整环境与复现步骤，方便快速定位修复。
+  - type: input
+    id: openpane_version
+    attributes:
+      label: OpenPane 版本 / Version
+      placeholder: 例如：v0.2.0
+    validations:
+      required: true
+  - type: input
+    id: macos_version
+    attributes:
+      label: macOS 版本与芯片 / macOS Version & Architecture
+      placeholder: 例如：macOS 15.2 (Apple Silicon M2)
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: 问题描述 / Description
+      description: 清晰简洁地描述遇到的问题。
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤 / Steps to Reproduce
+      placeholder: |
+        1. 打开 OpenPane 并切换到...
+        2. 执行操作...
+        3. 观察到异常...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 预期行为 / Expected Behavior
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: 截图或补充信息 / Screenshots or Additional Context
+      description: 如有截图、报错提示或崩溃日志，请附在此处。

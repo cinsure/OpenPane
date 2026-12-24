@@ -5,7 +5,7 @@ import SwiftUI
 final class AppSettings: ObservableObject {
     static let shared = AppSettings()
 
-    private let defaults = UserDefaults.standard
+    private let defaults: UserDefaults
 
     @Published var layoutMode: PaneLayoutMode {
         didSet { defaults.set(layoutMode.rawValue, forKey: "layoutMode") }
@@ -55,7 +55,8 @@ final class AppSettings: ObservableObject {
         }
     }
 
-    private init() {
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
         let layoutRaw = defaults.string(forKey: "layoutMode") ?? PaneLayoutMode.dualHorizontal.rawValue
         self.layoutMode = PaneLayoutMode(rawValue: layoutRaw) ?? .dualHorizontal
 

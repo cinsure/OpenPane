@@ -17,6 +17,12 @@ struct OpenPaneApp: App {
         .windowToolbarStyle(.unified(showsTitle: false))
         .defaultSize(width: 1220, height: 760)
         .commands {
+            CommandGroup(replacing: .appInfo) {
+                Button("关于 OpenPane") {
+                    AboutInfo.show()
+                }
+            }
+
             CommandGroup(replacing: .newItem) {
                 Button("新建标签页") {
                     workspace.activePane.openNewTab()

@@ -9,6 +9,7 @@ Sources/OpenPane/
 ├── App/
 │   ├── OpenPaneApp.swift          # App entry point, WindowGroup, menu bar commands & text-focus-safe shortcuts
 │   ├── AppDelegate.swift          # NSApplicationDelegate + QLPreviewPanel responder chain
+│   ├── AboutInfo.swift            # Native About panel metadata (author & contact)
 │   └── AppSettings.swift          # UserDefaults persistence (layout, sort, sidebar/preview/stash, favorites, presets)
 ├── Models/
 │   ├── FileItem.swift             # File metadata & VolumeInfo models
@@ -40,6 +41,9 @@ Sources/OpenPane/
 
 ## Build & Package Commands
 ```bash
+# Run unit tests
+swift test
+
 # Build & package macOS .app bundle (Release)
 ./scripts/build-app.sh release
 

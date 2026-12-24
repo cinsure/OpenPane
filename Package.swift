@@ -20,6 +20,11 @@ let package = Package(
                 .linkedFramework("QuickLookThumbnailing"),
                 .linkedFramework("UniformTypeIdentifiers")
             ]
+        ),
+        .testTarget(
+            name: "OpenPaneTests",
+            dependencies: ["OpenPane"],
+            path: "Tests/OpenPaneTests"
         )
     ]
 )
