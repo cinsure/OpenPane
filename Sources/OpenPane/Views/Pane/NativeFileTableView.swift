@@ -682,6 +682,12 @@ struct NativeFileTableView: NSViewRepresentable {
                     title: isFav ? "从快速访问移除" : "固定到快速访问",
                     action: #selector(ctxToggleFavorite)
                 )
+                let inTree = workspace.settings.isFolderTreeRoot(primary.url)
+                addMenuItem(
+                    to: menu,
+                    title: inTree ? "从目录树移除" : "添加到目录树",
+                    action: #selector(ctxToggleFolderTreeRoot)
+                )
             }
 
             addMenuItem(to: menu, title: "在终端中打开", action: #selector(ctxOpenInTerminal))
@@ -712,6 +718,12 @@ struct NativeFileTableView: NSViewRepresentable {
             pasteItem.isEnabled = workspace.clipboard.hasPasteableItems
             menu.addItem(.separator())
 
+            let currentInTree = workspace.settings.isFolderTreeRoot(pane.currentURL)
+            addMenuItem(
+                to: menu,
+                title: currentInTree ? "从目录树移除当前目录" : "添加当前目录到目录树",
+                action: #selector(ctxToggleCurrentFolderTreeRoot)
+            )
             addMenuItem(to: menu, title: "在终端中打开当前目录", action: #selector(ctxOpenCurrentInTerminal))
             addMenuItem(to: menu, title: "复制当前目录路径", action: #selector(ctxCopyCurrentPath))
             addMenuItem(to: menu, title: "在访达中打开", action: #selector(ctxRevealCurrentInFinder))
@@ -802,6 +814,25 @@ struct NativeFileTableView: NSViewRepresentable {
             } else {
                 workspace.settings.addFavorite(folder.url)
                 workspace.showToast("已固定到快速访问", icon: "star.fill")
+            }
+        }
+        @objc private func ctxToggleFolderTreeRoot() {
+            guard let folder = pane.selectedItems.first, folder.isNavigableFolder else { return }
+            if workspace.settings.isFolderTreeRoot(folder.url) {
+                workspace.settings.removeFolderTreeRoot(folder.url)
+                workspace.showToast("已从目录树移除「\(folder.name)」", icon: "folder.badge.minus")
+            } else if workspace.settings.addFolderTreeRoot(folder.url) {
+                workspace.showToast("已将「\(folder.name)」添加到目录树", icon: "folder.badge.plus")
+            }
+        }
+        @objc private func ctxToggleCurrentFolderTreeRoot() {
+            let dir = pane.currentURL.standardizedFileURL
+            let name = dir.path == "/" ? "Macintosh HD (/)" : dir.lastPathComponent
+            if workspace.settings.isFolderTreeRoot(dir) {
+                workspace.settings.removeFolderTreeRoot(dir)
+                workspace.showToast("已从目录树移除「\(name)」", icon: "folder.badge.minus")
+            } else if workspace.settings.addFolderTreeRoot(dir) {
+                workspace.showToast("已将「\(name)」添加到目录树", icon: "folder.badge.plus")
             }
         }
         @objc private func ctxOpenInTerminal() {

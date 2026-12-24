@@ -30,7 +30,9 @@ struct OpenPaneApp: App {
                 .keyboardShortcut("t", modifiers: .command)
 
                 Button("关闭标签页") {
-                    if workspace.activePane.tabs.count > 1 {
+                    if HelpWindowController.shared.isKeyWindow {
+                        NSApp.keyWindow?.performClose(nil)
+                    } else if workspace.activePane.tabs.count > 1 {
                         workspace.activePane.closeTab(at: workspace.activePane.activeTabIndex)
                     } else {
                         NSApp.keyWindow?.performClose(nil)
@@ -235,6 +237,27 @@ struct OpenPaneApp: App {
                     workspace.cycleActivePane()
                 }
                 .keyboardShortcut(.tab, modifiers: .control)
+            }
+
+            CommandGroup(replacing: .help) {
+                Button("OpenPane 使用帮助") {
+                    HelpWindowController.shared.show()
+                }
+                .keyboardShortcut("?", modifiers: .command)
+
+                Button("快捷键一览") {
+                    HelpWindowController.shared.show(topicID: HelpTopic.shortcutsID)
+                }
+
+                Button("自定义目录树指南") {
+                    HelpWindowController.shared.show(topicID: HelpTopic.sidebarTreeID)
+                }
+
+                Divider()
+
+                Button("关于 OpenPane") {
+                    AboutInfo.show()
+                }
             }
         }
     }

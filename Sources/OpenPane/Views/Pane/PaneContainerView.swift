@@ -73,6 +73,18 @@ struct PaneContainerView: View {
                         Divider()
                         Button("粘贴到此处") { workspace.paste(pane: pane) }
                             .disabled(!clipboard.hasPasteableItems)
+                        Divider()
+                        let currentInTree = settings.isFolderTreeRoot(pane.currentURL)
+                        Button(currentInTree ? "从目录树移除当前目录" : "添加当前目录到目录树") {
+                            let dir = pane.currentURL.standardizedFileURL
+                            let name = dir.path == "/" ? "Macintosh HD (/)" : dir.lastPathComponent
+                            if currentInTree {
+                                settings.removeFolderTreeRoot(dir)
+                                workspace.showToast("已从目录树移除「\(name)」", icon: "folder.badge.minus")
+                            } else if settings.addFolderTreeRoot(dir) {
+                                workspace.showToast("已将「\(name)」添加到目录树", icon: "folder.badge.plus")
+                            }
+                        }
                         Button("在终端中打开") {
                             SystemActions.openInTerminal(directory: pane.currentURL)
                         }

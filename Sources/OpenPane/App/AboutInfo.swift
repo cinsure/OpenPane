@@ -4,8 +4,8 @@ enum AboutInfo {
     static let appName = "OpenPane"
     static let authorLine = "power by Cinsure"
     static let contactEmail = "Cinsure@126.com"
-    static let fallbackVersion = "0.2.0"
-    static let fallbackBuild = "2"
+    static let fallbackVersion = "0.3.0"
+    static let fallbackBuild = "3"
 
     static var shortVersion: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? fallbackVersion

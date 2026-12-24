@@ -114,6 +114,27 @@ struct FileGridView: View {
                                 SystemActions.copyPaths([item.url])
                                 workspace.showToast("已复制路径", icon: "doc.on.clipboard")
                             }
+                            if item.isNavigableFolder {
+                                let isFav = workspace.settings.isFavorite(item.url)
+                                Button(isFav ? "从快速访问移除" : "固定到快速访问") {
+                                    if isFav {
+                                        workspace.settings.removeFavorite(item.url)
+                                        workspace.showToast("已从快速访问移除", icon: "star.slash")
+                                    } else {
+                                        workspace.settings.addFavorite(item.url)
+                                        workspace.showToast("已固定到快速访问", icon: "star.fill")
+                                    }
+                                }
+                                let inTree = workspace.settings.isFolderTreeRoot(item.url)
+                                Button(inTree ? "从目录树移除" : "添加到目录树") {
+                                    if inTree {
+                                        workspace.settings.removeFolderTreeRoot(item.url)
+                                        workspace.showToast("已从目录树移除「\(item.name)」", icon: "folder.badge.minus")
+                                    } else if workspace.settings.addFolderTreeRoot(item.url) {
+                                        workspace.showToast("已将「\(item.name)」添加到目录树", icon: "folder.badge.plus")
+                                    }
+                                }
+                            }
                             Button("在终端中打开") {
                                 SystemActions.openInTerminal(directory: item.url)
                             }
@@ -154,6 +175,17 @@ struct FileGridView: View {
             Button("粘贴到此处") { workspace.paste(pane: pane) }
                 .disabled(!workspace.clipboard.hasPasteableItems)
             Divider()
+            let currentInTree = workspace.settings.isFolderTreeRoot(pane.currentURL)
+            Button(currentInTree ? "从目录树移除当前目录" : "添加当前目录到目录树") {
+                let dir = pane.currentURL.standardizedFileURL
+                let name = dir.path == "/" ? "Macintosh HD (/)" : dir.lastPathComponent
+                if currentInTree {
+                    workspace.settings.removeFolderTreeRoot(dir)
+                    workspace.showToast("已从目录树移除「\(name)」", icon: "folder.badge.minus")
+                } else if workspace.settings.addFolderTreeRoot(dir) {
+                    workspace.showToast("已将「\(name)」添加到目录树", icon: "folder.badge.plus")
+                }
+            }
             Button("在终端中打开当前目录") {
                 SystemActions.openInTerminal(directory: pane.currentURL)
             }

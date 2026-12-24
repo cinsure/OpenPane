@@ -112,6 +112,78 @@ final class ModelsAndWorkspaceTests: XCTestCase {
     }
 
     @MainActor
+    func testAppSettingsFolderTreeRootsCustomizationAndPersistence() throws {
+        let settings = AppSettings(defaults: defaults)
+        XCTAssertEqual(settings.folderTreeRootPaths, AppSettings.defaultFolderTreeRoots())
+
+        let subDir = tempDir.appendingPathComponent("DesktopLike")
+        try FileManager.default.createDirectory(at: subDir, withIntermediateDirectories: true)
+        let regularFile = tempDir.appendingPathComponent("file.txt")
+        try "hello".write(to: regularFile, atomically: true, encoding: .utf8)
+
+        // Adding a valid folder succeeds once and deduplicates on repeat
+        XCTAssertTrue(settings.addFolderTreeRoot(subDir))
+        XCTAssertTrue(settings.isFolderTreeRoot(subDir))
+        XCTAssertFalse(settings.addFolderTreeRoot(subDir))
+
+        // Regular files and nonexistent paths are rejected
+        XCTAssertFalse(settings.addFolderTreeRoot(regularFile))
+        XCTAssertFalse(settings.addFolderTreeRoot(tempDir.appendingPathComponent("MissingFolder")))
+
+        // Reordering moves root up/down and ignores out-of-bounds offsets
+        let initialCount = settings.folderTreeRootPaths.count
+        XCTAssertEqual(settings.folderTreeRootPaths.last, subDir.standardizedFileURL.path)
+        settings.moveFolderTreeRoot(subDir, by: -1)
+        XCTAssertEqual(settings.folderTreeRootPaths[initialCount - 2], subDir.standardizedFileURL.path)
+        settings.moveFolderTreeRoot(subDir, by: 100) // out of bounds no-op
+        XCTAssertEqual(settings.folderTreeRootPaths[initialCount - 2], subDir.standardizedFileURL.path)
+
+        // Persists across reload
+        let reloaded = AppSettings(defaults: defaults)
+        XCTAssertEqual(reloaded.folderTreeRootPaths, settings.folderTreeRootPaths)
+        XCTAssertTrue(reloaded.isFolderTreeRoot(subDir))
+
+        // Removing all persists empty list rather than reverting unexpectedly
+        for path in reloaded.folderTreeRootPaths {
+            reloaded.removeFolderTreeRoot(URL(fileURLWithPath: path))
+        }
+        XCTAssertTrue(reloaded.folderTreeRootPaths.isEmpty)
+        let reloadedEmpty = AppSettings(defaults: defaults)
+        XCTAssertTrue(reloadedEmpty.folderTreeRootPaths.isEmpty)
+
+        // Reset restores defaults
+        reloadedEmpty.resetFolderTreeRoots()
+        XCTAssertEqual(reloadedEmpty.folderTreeRootPaths, AppSettings.defaultFolderTreeRoots())
+    }
+
+    func testHelpCatalogTopicsAndSearchFiltering() {
+        XCTAssertFalse(HelpCatalog.topics.isEmpty)
+        XCTAssertNotNil(HelpCatalog.topic(withID: HelpTopic.gettingStartedID))
+        XCTAssertNotNil(HelpCatalog.topic(withID: HelpTopic.sidebarTreeID))
+        XCTAssertNotNil(HelpCatalog.topic(withID: HelpTopic.shortcutsID))
+
+        // Every topic must have non-empty sections
+        for topic in HelpCatalog.topics {
+            XCTAssertFalse(topic.title.isEmpty)
+            XCTAssertFalse(topic.sections.isEmpty)
+        }
+
+        // Empty query returns all topics
+        XCTAssertEqual(HelpCatalog.filteredTopics(matching: "   ").count, HelpCatalog.topics.count)
+
+        // Searching for "桌面" or "Desktop" finds sidebar/tree & FAQ topics
+        let desktopMatches = HelpCatalog.filteredTopics(matching: "Desktop")
+        XCTAssertTrue(desktopMatches.contains { $0.id == HelpTopic.sidebarTreeID })
+
+        // Searching for shortcut finds shortcuts topic
+        let shortcutMatches = HelpCatalog.filteredTopics(matching: "⇧⌘R")
+        XCTAssertTrue(shortcutMatches.contains { $0.id == HelpTopic.shortcutsID })
+
+        // Nonsense query returns empty
+        XCTAssertTrue(HelpCatalog.filteredTopics(matching: "__no_such_topic_xyz__").isEmpty)
+    }
+
+    @MainActor
     func testPaneControllerNavigationHistoryTabsAndFilter() throws {
         let subA = tempDir.appendingPathComponent("A")
         let subB = tempDir.appendingPathComponent("B")

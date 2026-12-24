@@ -47,6 +47,10 @@ final class AppSettings: ObservableObject {
         didSet { defaults.set(favoritePaths, forKey: "favoritePaths") }
     }
 
+    @Published var folderTreeRootPaths: [String] {
+        didSet { defaults.set(folderTreeRootPaths, forKey: "folderTreeRootPaths") }
+    }
+
     @Published var workspacePresets: [WorkspacePreset] {
         didSet {
             if let encoded = try? JSONEncoder().encode(workspacePresets) {
@@ -77,6 +81,12 @@ final class AppSettings: ObservableObject {
             self.favoritePaths = savedFavs
         } else {
             self.favoritePaths = Self.defaultFavorites()
+        }
+
+        if let savedTreeRoots = defaults.stringArray(forKey: "folderTreeRootPaths") {
+            self.folderTreeRootPaths = savedTreeRoots
+        } else {
+            self.folderTreeRootPaths = Self.defaultFolderTreeRoots()
         }
 
         if let presetData = defaults.data(forKey: "workspacePresets"),
@@ -114,5 +124,50 @@ final class AppSettings: ObservableObject {
 
     func isFavorite(_ url: URL) -> Bool {
         favoritePaths.contains(url.standardizedFileURL.path)
+    }
+
+    // MARK: - Directory Tree Roots
+
+    static func defaultFolderTreeRoots() -> [String] {
+        let home = FileManager.default.homeDirectoryForCurrentUser.standardizedFileURL
+        return [home.path, "/"]
+    }
+
+    @discardableResult
+    func addFolderTreeRoot(_ url: URL) -> Bool {
+        let standardized = url.standardizedFileURL
+        var isDir: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: standardized.path, isDirectory: &isDir),
+              isDir.boolValue else {
+            return false
+        }
+        let isPackage = (try? standardized.resourceValues(forKeys: [.isPackageKey]).isPackage) ?? false
+        guard !isPackage else { return false }
+        let path = standardized.path
+        guard !folderTreeRootPaths.contains(path) else { return false }
+        folderTreeRootPaths.append(path)
+        return true
+    }
+
+    func removeFolderTreeRoot(_ url: URL) {
+        let path = url.standardizedFileURL.path
+        folderTreeRootPaths.removeAll { $0 == path }
+    }
+
+    func isFolderTreeRoot(_ url: URL) -> Bool {
+        folderTreeRootPaths.contains(url.standardizedFileURL.path)
+    }
+
+    func moveFolderTreeRoot(_ url: URL, by offset: Int) {
+        let path = url.standardizedFileURL.path
+        guard let index = folderTreeRootPaths.firstIndex(of: path) else { return }
+        let targetIndex = index + offset
+        guard targetIndex >= 0 && targetIndex < folderTreeRootPaths.count else { return }
+        let item = folderTreeRootPaths.remove(at: index)
+        folderTreeRootPaths.insert(item, at: targetIndex)
+    }
+
+    func resetFolderTreeRoots() {
+        folderTreeRootPaths = Self.defaultFolderTreeRoots()
     }
 }
