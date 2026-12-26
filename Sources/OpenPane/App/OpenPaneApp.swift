@@ -40,6 +40,13 @@ struct OpenPaneApp: App {
                 }
                 .keyboardShortcut("w", modifiers: .command)
 
+                Button("重新打开关闭的标签页") {
+                    if !workspace.activePane.reopenClosedTab() {
+                        workspace.showToast("没有可恢复的标签页", icon: "clock.arrow.circlepath")
+                    }
+                }
+                .keyboardShortcut("t", modifiers: [.command, .shift])
+
                 Divider()
 
                 Button("新建文件夹") {
@@ -65,6 +72,15 @@ struct OpenPaneApp: App {
                     }
                 }
                 .keyboardShortcut("z", modifiers: .command)
+
+                Button("重做") {
+                    if isTextInputFocused() {
+                        NSApp.sendAction(Selector(("redo:")), to: nil, from: nil)
+                    } else {
+                        workspace.redoLastOperation()
+                    }
+                }
+                .keyboardShortcut("z", modifiers: [.command, .shift])
             }
 
             CommandGroup(replacing: .pasteboard) {
@@ -103,6 +119,20 @@ struct OpenPaneApp: App {
                     }
                 }
                 .keyboardShortcut("a", modifiers: .command)
+
+                Button("取消全选") {
+                    if !isTextInputFocused() {
+                        workspace.activePane.clearSelection()
+                    }
+                }
+                .keyboardShortcut("a", modifiers: [.command, .option])
+
+                Button("反向选择") {
+                    if !isTextInputFocused() {
+                        workspace.activePane.invertSelection()
+                    }
+                }
+                .keyboardShortcut("i", modifiers: [.command, .shift])
             }
 
             CommandMenu("文件操作") {
@@ -132,6 +162,11 @@ struct OpenPaneApp: App {
                     workspace.trashSelected()
                 }
                 .keyboardShortcut(.delete, modifiers: .command)
+
+                Button("永久删除…") {
+                    workspace.requestPermanentDeleteSelected()
+                }
+                .keyboardShortcut(.delete, modifiers: [.command, .option])
 
                 Divider()
 
@@ -191,6 +226,11 @@ struct OpenPaneApp: App {
                     workspace.activePane.reload()
                 }
                 .keyboardShortcut("r", modifiers: .command)
+
+                Button("在目录树中定位当前目录") {
+                    workspace.settings.showSidebar = true
+                    workspace.revealCurrentDirectoryInTree()
+                }
             }
 
             CommandMenu("视图与布局") {
@@ -217,6 +257,26 @@ struct OpenPaneApp: App {
                     workspace.settings.showHiddenFiles.toggle()
                 }
                 .keyboardShortcut(".", modifiers: [.command, .shift])
+
+                Button("显示/隐藏项目复选框") {
+                    workspace.settings.showSelectionCheckboxes.toggle()
+                }
+
+                Menu("分组依据") {
+                    ForEach(GroupByField.allCases) { field in
+                        Button(field.displayName) {
+                            workspace.settings.groupBy = field
+                        }
+                    }
+                }
+
+                Menu("图标大小") {
+                    ForEach(GridSizePreset.allCases) { preset in
+                        Button(preset.displayName) {
+                            workspace.settings.gridIconSize = preset.iconSize
+                        }
+                    }
+                }
 
                 Divider()
 

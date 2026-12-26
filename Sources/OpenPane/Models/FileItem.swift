@@ -2,6 +2,15 @@ import Foundation
 import AppKit
 import UniformTypeIdentifiers
 
+extension URL {
+    /// Resolves macOS file-reference URLs (`file:///.file/id=...`) produced by NSPasteboard / NSItemProvider
+    /// into real filesystem path URLs and normalizes trailing-slash differences so Set/equality checks always match.
+    var resolvedFileURL: URL {
+        let pathURL = (self as NSURL).filePathURL ?? self
+        return URL(fileURLWithPath: pathURL.standardizedFileURL.path, isDirectory: false)
+    }
+}
+
 struct FileItem: Identifiable, Hashable, Sendable {
     let url: URL
     let name: String
@@ -32,6 +41,29 @@ struct FileItem: Identifiable, Hashable, Sendable {
     var formattedDate: String {
         guard let date = modificationDate else { return "--" }
         return FileItem.dateFormatter.string(from: date)
+    }
+
+    var formattedCreationDate: String {
+        guard let date = creationDate else { return "--" }
+        return FileItem.dateFormatter.string(from: date)
+    }
+
+    var displayExtension: String {
+        if isNavigableFolder { return "--" }
+        return fileExtension.isEmpty ? "--" : ".\(fileExtension)"
+    }
+
+    func relativeParentPath(from root: URL) -> String {
+        let rootPath = root.standardizedFileURL.path
+        let parentPath = url.standardizedFileURL.deletingLastPathComponent().path
+        if parentPath == rootPath {
+            return "当前目录"
+        }
+        let prefix = rootPath.hasSuffix("/") ? rootPath : (rootPath + "/")
+        if parentPath.hasPrefix(prefix) {
+            return String(parentPath.dropFirst(prefix.count))
+        }
+        return parentPath
     }
 
     private static let dateFormatter: DateFormatter = {
@@ -70,8 +102,9 @@ struct FileItem: Identifiable, Hashable, Sendable {
             ?? (!isDir && !url.pathExtension.isEmpty ? UTType(filenameExtension: url.pathExtension)?.localizedDescription : nil)
         let typeDesc = localizedType ?? (isDir ? "Folder" : "Document")
 
+        let normalizedURL = url.resolvedFileURL
         return FileItem(
-            url: url,
+            url: normalizedURL,
             name: name,
             isDirectory: isDir,
             isPackage: isPkg,

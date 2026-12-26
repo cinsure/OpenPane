@@ -31,6 +31,26 @@ final class AppSettings: ObservableObject {
         didSet { defaults.set(showHiddenFiles, forKey: "showHiddenFiles") }
     }
 
+    @Published var showSelectionCheckboxes: Bool {
+        didSet { defaults.set(showSelectionCheckboxes, forKey: "showSelectionCheckboxes") }
+    }
+
+    @Published var groupBy: GroupByField {
+        didSet { defaults.set(groupBy.rawValue, forKey: "groupBy") }
+    }
+
+    @Published var gridIconSize: Double {
+        didSet { defaults.set(gridIconSize, forKey: "gridIconSize") }
+    }
+
+    @Published var visibleTableColumns: [String] {
+        didSet { defaults.set(visibleTableColumns, forKey: "visibleTableColumns") }
+    }
+
+    @Published var autoRevealInTree: Bool {
+        didSet { defaults.set(autoRevealInTree, forKey: "autoRevealInTree") }
+    }
+
     @Published var showSidebar: Bool {
         didSet { defaults.set(showSidebar, forKey: "showSidebar") }
     }
@@ -73,6 +93,21 @@ final class AppSettings: ObservableObject {
         self.sortAscending = defaults.object(forKey: "sortAscending") as? Bool ?? true
         self.foldersOnTop = defaults.object(forKey: "foldersOnTop") as? Bool ?? true
         self.showHiddenFiles = defaults.object(forKey: "showHiddenFiles") as? Bool ?? false
+        self.showSelectionCheckboxes = defaults.object(forKey: "showSelectionCheckboxes") as? Bool ?? false
+
+        let groupRaw = defaults.string(forKey: "groupBy") ?? GroupByField.none.rawValue
+        self.groupBy = GroupByField(rawValue: groupRaw) ?? .none
+
+        let savedGridSize = defaults.object(forKey: "gridIconSize") as? Double ?? 64
+        self.gridIconSize = min(max(savedGridSize, 44), 160)
+
+        if let savedCols = defaults.stringArray(forKey: "visibleTableColumns") {
+            self.visibleTableColumns = savedCols
+        } else {
+            self.visibleTableColumns = FileTableColumn.defaultVisibleRawValues
+        }
+
+        self.autoRevealInTree = defaults.object(forKey: "autoRevealInTree") as? Bool ?? false
         self.showSidebar = defaults.object(forKey: "showSidebar") as? Bool ?? true
         self.showPreviewPane = defaults.object(forKey: "showPreviewPane") as? Bool ?? false
         self.showStashShelf = defaults.object(forKey: "showStashShelf") as? Bool ?? false
@@ -169,5 +204,27 @@ final class AppSettings: ObservableObject {
 
     func resetFolderTreeRoots() {
         folderTreeRootPaths = Self.defaultFolderTreeRoots()
+    }
+
+    // MARK: - Table Columns & Grid Size
+
+    func isColumnVisible(_ column: FileTableColumn) -> Bool {
+        visibleTableColumns.contains(column.rawValue)
+    }
+
+    func toggleColumn(_ column: FileTableColumn) {
+        if let idx = visibleTableColumns.firstIndex(of: column.rawValue) {
+            visibleTableColumns.remove(at: idx)
+        } else {
+            visibleTableColumns.append(column.rawValue)
+        }
+    }
+
+    func resetTableColumns() {
+        visibleTableColumns = FileTableColumn.defaultVisibleRawValues
+    }
+
+    func adjustGridIconSize(by delta: Double) {
+        gridIconSize = min(max(gridIconSize + delta, 44), 160)
     }
 }

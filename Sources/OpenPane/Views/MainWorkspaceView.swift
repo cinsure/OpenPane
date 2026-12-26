@@ -6,6 +6,7 @@ struct MainWorkspaceView: View {
     @ObservedObject var clipboard: ClipboardService
 
     @State private var newWorkspaceName: String = ""
+    @State private var mouseNavMonitor: Any?
 
     var body: some View {
         ZStack {
@@ -36,9 +37,29 @@ struct MainWorkspaceView: View {
                 }
             }
 
+            TransferProgressOverlay(
+                snapshot: workspace.activeTransfer,
+                onTogglePause: { workspace.toggleActiveTransferPause() },
+                onCancel: { workspace.cancelActiveTransfer() }
+            )
+
             ToastOverlay(message: workspace.toast)
         }
         .frame(minWidth: 920, minHeight: 580)
+        .onAppear {
+            installMouseSideButtonMonitor()
+        }
+        .onDisappear {
+            if let monitor = mouseNavMonitor {
+                NSEvent.removeMonitor(monitor)
+                mouseNavMonitor = nil
+            }
+        }
+        .onChange(of: workspace.activePane.currentURL) { _, newURL in
+            if settings.autoRevealInTree {
+                workspace.revealCurrentDirectoryInTree(url: newURL)
+            }
+        }
         .toolbar {
             ToolbarItemGroup(placement: .navigation) {
                 Button {
@@ -144,8 +165,53 @@ struct MainWorkspaceView: View {
                         }
                     }
                     Divider()
+                    Menu("分组依据") {
+                        ForEach(GroupByField.allCases) { field in
+                            Button {
+                                settings.groupBy = field
+                            } label: {
+                                HStack {
+                                    Text(field.displayName)
+                                    if settings.groupBy == field {
+                                        Image(systemName: "checkmark")
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Menu("图标大小") {
+                        ForEach(GridSizePreset.allCases) { preset in
+                            Button {
+                                settings.gridIconSize = preset.iconSize
+                            } label: {
+                                HStack {
+                                    Text(preset.displayName)
+                                    if abs(settings.gridIconSize - preset.iconSize) < 10 {
+                                        Image(systemName: "checkmark")
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Menu("自定义显示列") {
+                        ForEach(FileTableColumn.allCases) { col in
+                            Toggle(col.displayName, isOn: Binding(
+                                get: { settings.isColumnVisible(col) },
+                                set: { _ in settings.toggleColumn(col) }
+                            ))
+                        }
+                        Divider()
+                        Button("恢复默认列") {
+                            settings.resetTableColumns()
+                        }
+                    }
+
+                    Divider()
                     Toggle("文件夹始终置顶", isOn: $settings.foldersOnTop)
                     Toggle("显示隐藏文件 (⇧⌘.)", isOn: $settings.showHiddenFiles)
+                    Toggle("显示项目复选框", isOn: $settings.showSelectionCheckboxes)
                 } label: {
                     Image(systemName: "arrow.up.arrow.down")
                 }
@@ -198,9 +264,42 @@ struct MainWorkspaceView: View {
                 .help("显示/隐藏右侧预览面板 (⌥⌘P)")
             }
         }
-        .sheet(item: $workspace.inspectorItem) { item in
-            QuickInfoSheet(item: item) {
-                workspace.inspectorItem = nil
+        .sheet(isPresented: Binding(
+            get: { workspace.inspectorItems != nil },
+            set: { if !$0 { workspace.inspectorItems = nil } }
+        )) {
+            if let items = workspace.inspectorItems {
+                QuickInfoSheet(
+                    items: items,
+                    onAttributesUpdated: {
+                        workspace.reloadAllPanes()
+                    },
+                    onDismiss: {
+                        workspace.inspectorItems = nil
+                    }
+                )
+            }
+        }
+        .sheet(item: $workspace.activeConflict) { conflict in
+            FileConflictSheet(conflict: conflict) { resolution in
+                workspace.resolveActiveConflict(resolution)
+            }
+        }
+        .alert("确认永久删除？", isPresented: Binding(
+            get: { workspace.pendingPermanentDelete != nil },
+            set: { if !$0 { workspace.pendingPermanentDelete = nil } }
+        )) {
+            Button("永久删除", role: .destructive) {
+                workspace.confirmPermanentDelete()
+            }
+            Button("取消", role: .cancel) {
+                workspace.pendingPermanentDelete = nil
+            }
+        } message: {
+            if let req = workspace.pendingPermanentDelete {
+                let sampleNames = req.urls.prefix(3).map(\.lastPathComponent).joined(separator: "、")
+                let suffix = req.urls.count > 3 ? " 等 \(req.urls.count) 个项目" : ""
+                Text("将直接从磁盘永久删除「\(sampleNames)\(suffix)」，此操作无法撤销且不会进入废纸篓。")
             }
         }
         .sheet(isPresented: Binding(
@@ -309,5 +408,24 @@ struct MainWorkspaceView: View {
                 workspace.setActivePane(index)
             }
         )
+    }
+
+    private func installMouseSideButtonMonitor() {
+        guard mouseNavMonitor == nil else { return }
+        mouseNavMonitor = NSEvent.addLocalMonitorForEvents(matching: .otherMouseDown) { [weak workspace] event in
+            guard let workspace else { return event }
+            if event.buttonNumber == 3 {
+                Task { @MainActor in
+                    workspace.activePane.goBack()
+                }
+                return nil
+            } else if event.buttonNumber == 4 {
+                Task { @MainActor in
+                    workspace.activePane.goForward()
+                }
+                return nil
+            }
+            return event
+        }
     }
 }

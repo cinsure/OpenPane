@@ -131,8 +131,9 @@ enum HelpCatalog {
                 HelpSection(
                     heading: "独立多标签页",
                     bullets: [
-                        "每个窗格都有独立的标签栏，点击 + 或按 ⌘T 新建标签页，按 ⌘W 关闭当前标签页。",
-                        "在文件夹上右键选择「在新标签页中打开」，可不离开当前目录直接浏览目标文件夹。"
+                        "每个窗格都有独立的标签栏，点击 + 或按 ⌘T 新建标签页，按 ⌘W 关闭当前标签页，按 ⇧⌘T 重新打开刚关闭的标签页。",
+                        "鼠标中键点击文件夹可在新标签页中打开；中键点击标签页可快速关闭；拖动标签页可自由重排顺序；右键标签页支持复制、关闭其他及关闭右侧标签。",
+                        "可将文件直接拖拽到任意标签页上完成移动或复制。"
                     ]
                 ),
                 HelpSection(
@@ -174,9 +175,10 @@ enum HelpCatalog {
                     tip: "所有目录树自定义更改会自动持久化保存，重启应用后保持不变。"
                 ),
                 HelpSection(
-                    heading: "快速访问与磁盘",
+                    heading: "快速访问、磁盘与拖拽定位",
                     bullets: [
-                        "快速访问：支持右键文件夹「固定到快速访问」或「从快速访问移除」。",
+                        "快速访问与目录树节点均支持直接拖放文件进入（同盘移动、按住 ⌥ 或跨盘复制）。",
+                        "点击目录树标题栏的瞄准图标可一键展开并定位到当前所在目录；也可在 + 菜单中勾选「导航时自动展开定位当前目录」。",
                         "位置与磁盘：显示已挂载卷宗及实时可用空间进度条，外接可移动磁盘可直接点击右侧推出图标安全弹出。"
                     ]
                 )
@@ -204,6 +206,22 @@ enum HelpCatalog {
                     tip: "使用 ⌘X 剪切后，源文件会呈现半透明提示，粘贴完成后自动移动到目标位置。"
                 ),
                 HelpSection(
+                    heading: "多选文件（兼容 Windows 与 macOS 习惯）",
+                    paragraphs: [
+                        "列表视图与图标网格视图均完整支持鼠标多选、拉框多选、键盘多选以及可选的项目复选框："
+                    ],
+                    shortcuts: [
+                        HelpShortcut(keys: "⌃+点击 / ⌘+点击", description: "逐项增选或取消选中单个文件（不连续多选）"),
+                        HelpShortcut(keys: "⇧+点击", description: "选中从锚点到当前点击项的连续区间"),
+                        HelpShortcut(keys: "⇧⌃+点击 / ⇧⌘+点击", description: "在不清除已有选择的前提下追加一个连续区间"),
+                        HelpShortcut(keys: "鼠标拖曳框选", description: "从空白处拖动拉框多选；按住 ⇧ 追加框选，按住 ⌃/⌘ 反选框内项"),
+                        HelpShortcut(keys: "⇧+方向键 / Home / End", description: "键盘扩展连续选区"),
+                        HelpShortcut(keys: "⌃+方向键 + ⌃+Space", description: "移动焦点光标并切换该项选中状态（键盘不连续多选）"),
+                        HelpShortcut(keys: "⌘A / ⌥⌘A / ⇧⌘I", description: "全选 / 取消全选 / 反向选择")
+                    ],
+                    tip: "右键菜单在多选状态下会自动保留所有已选项目；你也可以在工具栏排序菜单或「视图与布局」中开启「显示项目复选框」，实现纯鼠标单手勾选。"
+                ),
+                HelpSection(
                     heading: "原生拖放与新建文件",
                     bullets: [
                         "支持同一窗格内、跨窗格以及与访达或其他 macOS 应用之间的双向拖放。",
@@ -212,9 +230,14 @@ enum HelpCatalog {
                     ]
                 ),
                 HelpSection(
-                    heading: "可撤销操作",
+                    heading: "后台异步传输、冲突处理与可撤销/重做",
                     paragraphs: [
-                        "重命名、批量重命名、移动、新建/复制以及移到废纸篓均会记录到撤销栈中，按 ⌘Z 即可安全回退。"
+                        "复制、移动与拖放操作均在后台异步分块执行，界面流畅不卡顿，并在右下角实时显示进度、速度、剩余时间，支持暂停/继续与取消。"
+                    ],
+                    bullets: [
+                        "同名冲突弹窗：遇到目标重名时对比双方大小与修改时间，支持「覆盖替换」「跳过」「保留两者」「取消」，并可勾选「应用到后续所有冲突」。",
+                        "撤销与重做：按 ⌘Z 撤销上一次文件操作，按 ⇧⌘Z 重做已撤销的操作。",
+                        "永久删除：按 ⌥⌘⌫ 或 Shift+Delete（带二次确认）可跳过废纸篓直接从磁盘删除。"
                     ]
                 )
             ]
@@ -227,26 +250,28 @@ enum HelpCatalog {
             icon: "magnifyingglass",
             sections: [
                 HelpSection(
-                    heading: "面包屑地址栏",
+                    heading: "面包屑地址栏与导航历史",
                     bullets: [
-                        "点击面包屑中的任意父级目录名称可立即跳转。",
-                        "点击地址栏右侧空白处或按 ⌘L 切换为可编辑路径输入框，支持 ~/Desktop 等波浪号路径展开，按回车直达。",
-                        "鼠标悬停地址栏时可一键复制当前路径。"
+                        "点击面包屑中的父级目录名可直接跳转；点击路径间的 > 箭头可展开该层级的子目录列表一键切换。",
+                        "支持直接将文件拖拽到任意面包屑目录节点完成移动或复制。",
+                        "点击地址栏右侧空白处或按 ⌘L 切换为可编辑路径输入框，支持 ~/Desktop 波浪号展开与 Tab 自动路径补全。",
+                        "右键「后退 / 前进」按钮可展开历史记录列表跳转；支持鼠标侧键前进/后退。"
                     ]
                 ),
                 HelpSection(
-                    heading: "目录过滤与递归搜索",
+                    heading: "高级过滤与递归搜索",
                     bullets: [
-                        "按 ⌘F 聚焦右侧过滤框，输入关键字即可实时筛选当前目录内容。",
-                        "输入文字后点击过滤框内的文件夹放大镜图标，可切换为「递归搜索子目录」。",
+                        "按 ⌘F 聚焦右侧过滤框，支持通配符（*.pdf、img_?.png）、扩展名（ext:png,jpg）、类型（type:image/video/doc/code/archive）、大小（size:>10mb）、日期（date:today / date:7d）以及文本内容搜索（content:关键词）。",
+                        "点击搜索框内的漏斗图标可一键勾选常用筛选条件，无需记忆语法；开启递归子目录搜索时列表自动显示「所在位置」列。",
                         "按 Esc 可清空过滤条件并退出搜索框。"
                     ]
                 ),
                 HelpSection(
-                    heading: "视图模式与排序选项",
+                    heading: "视图模式、分组、缩略图与自定义列",
                     bullets: [
-                        "工具栏右侧可切换「列表视图」与「图标网格视图」。",
-                        "排序菜单支持按名称、修改日期、大小、类型升序/降序排列，并提供「文件夹始终置顶」与「显示隐藏文件（⇧⌘.）」开关。"
+                        "列表视图支持右键表头自定义显示/隐藏列（修改日期、创建日期、大小、类型、扩展名、所在位置）、拖拽调整列序及自动列宽。",
+                        "网格视图自动异步加载图片/PDF/视频真实缩略图，可通过底部滑块或 ⌘/⌃ + 滚轮自由缩放图标大小。",
+                        "支持按类型、修改日期、大小、名称首字母进行分组显示（Group By）。"
                     ]
                 )
             ]
@@ -307,8 +332,14 @@ enum HelpCatalog {
                         HelpShortcut(keys: "⌘D", description: "创建副本"),
                         HelpShortcut(keys: "⇧⌘N", description: "新建文件夹"),
                         HelpShortcut(keys: "⌘⌫ / Delete", description: "移到废纸篓"),
-                        HelpShortcut(keys: "⌘Z", description: "撤销上一次文件操作"),
+                        HelpShortcut(keys: "⌥⌘⌫ / ⇧Delete", description: "永久删除（跳过废纸篓，带确认）"),
+                        HelpShortcut(keys: "⌘Z / ⇧⌘Z", description: "撤销 / 重做上一次文件操作"),
                         HelpShortcut(keys: "⌘A", description: "全选当前目录项目"),
+                        HelpShortcut(keys: "⌥⌘A", description: "取消全选"),
+                        HelpShortcut(keys: "⇧⌘I", description: "反向选择"),
+                        HelpShortcut(keys: "⌃+点击 / ⌘+点击", description: "增选/取消单个项目（不连续多选）"),
+                        HelpShortcut(keys: "⇧+点击 / ⇧⌃+点击", description: "连续区间多选 / 追加连续区间"),
+                        HelpShortcut(keys: "⌃+方向键 + ⌃+Space", description: "键盘移动焦点并切换单项目选中"),
                         HelpShortcut(keys: "Space", description: "QuickLook 快速查看"),
                         HelpShortcut(keys: "⌘I", description: "显示简介"),
                         HelpShortcut(keys: "⌥⌘C", description: "复制完整路径"),
@@ -324,7 +355,7 @@ enum HelpCatalog {
                         HelpShortcut(keys: "⌘L", description: "编辑地址栏路径"),
                         HelpShortcut(keys: "⌘F", description: "当前目录实时过滤"),
                         HelpShortcut(keys: "⌘R", description: "刷新当前窗格"),
-                        HelpShortcut(keys: "⌘T / ⌘W", description: "新建 / 关闭标签页")
+                        HelpShortcut(keys: "⌘T / ⌘W / ⇧⌘T", description: "新建 / 关闭 / 恢复已关闭标签页")
                     ]
                 ),
                 HelpSection(

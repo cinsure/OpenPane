@@ -64,8 +64,8 @@ final class ClipboardService: ObservableObject {
         }
 
         // Fallback: user copied files in Finder or another app
-        let options: [NSPasteboard.ReadingOptionKey: Any] = [.urlReadingFileURLsOnly: true]
-        if let urls = pb.readObjects(forClasses: [NSURL.self], options: options) as? [URL], !urls.isEmpty {
+        let urls = pb.readResolvedFileURLs()
+        if !urls.isEmpty {
             return (urls, .copy)
         }
         return ([], .copy)

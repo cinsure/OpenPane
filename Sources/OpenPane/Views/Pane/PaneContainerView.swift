@@ -13,6 +13,7 @@ struct PaneContainerView: View {
         VStack(spacing: 0) {
             TabBarView(
                 pane: pane,
+                workspace: workspace,
                 isActivePane: isActive && showActiveHighlight,
                 onActivate: onActivate
             )
@@ -95,6 +96,10 @@ struct PaneContainerView: View {
                             pane: pane,
                             workspace: workspace,
                             cutURLs: clipboard.cutURLs,
+                            showCheckboxes: settings.showSelectionCheckboxes,
+                            groupBy: settings.groupBy,
+                            visibleColumns: settings.visibleTableColumns,
+                            isRecursiveSearchActive: pane.searchSubfolders && !pane.filterText.isEmpty,
                             onActivate: onActivate
                         )
                     } else {
@@ -102,6 +107,9 @@ struct PaneContainerView: View {
                             pane: pane,
                             workspace: workspace,
                             cutURLs: clipboard.cutURLs,
+                            showCheckboxes: settings.showSelectionCheckboxes,
+                            groupBy: settings.groupBy,
+                            iconSize: settings.gridIconSize,
                             onActivate: onActivate
                         )
                     }
@@ -153,6 +161,21 @@ struct PaneContainerView: View {
             if pane.isLoading {
                 ProgressView()
                     .controlSize(.mini)
+            }
+
+            if settings.viewMode == .grid {
+                HStack(spacing: 4) {
+                    Image(systemName: "photo")
+                        .font(.system(size: 9))
+                        .foregroundStyle(.secondary)
+                    Slider(value: $settings.gridIconSize, in: 44...160, step: 4)
+                        .controlSize(.mini)
+                        .frame(width: 72)
+                        .help("调整图标/缩略图大小（也可按住 ⌘/⌃ + 滚轮缩放）")
+                    Image(systemName: "photo")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                }
             }
 
             if !clipboard.cutURLs.isEmpty && isActive {

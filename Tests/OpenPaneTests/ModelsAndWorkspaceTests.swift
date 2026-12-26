@@ -239,7 +239,7 @@ final class ModelsAndWorkspaceTests: XCTestCase {
     }
 
     @MainActor
-    func testWorkspaceStoreLayoutStashPresetsAndUndo() throws {
+    func testWorkspaceStoreLayoutStashPresetsAndUndo() async throws {
         let settings = AppSettings(defaults: defaults)
         let store = WorkspaceStore(settings: settings)
 
@@ -276,7 +276,7 @@ final class ModelsAndWorkspaceTests: XCTestCase {
         XCTAssertEqual(store.panes[0].currentURL, dir1.standardizedFileURL)
         XCTAssertEqual(store.panes[1].currentURL, dir2.standardizedFileURL)
 
-        // Stash Shelf
+        // Stash Shelf + Async Transfer
         let sampleFile = dir1.appendingPathComponent("note.txt")
         try "stash me".write(to: sampleFile, atomically: true, encoding: .utf8)
         store.addToStash([sampleFile, sampleFile]) // dedupes
@@ -284,7 +284,8 @@ final class ModelsAndWorkspaceTests: XCTestCase {
         XCTAssertTrue(settings.showStashShelf)
 
         store.setActivePane(1)
-        store.applyStashToActivePane(move: false)
+        let transferResult = await store.performTransfer(sources: [sampleFile], to: dir2, operation: .copy)
+        XCTAssertEqual(transferResult?.createdURLs.count, 1)
         let copiedPath = dir2.appendingPathComponent("note.txt").path
         XCTAssertTrue(FileManager.default.fileExists(atPath: copiedPath))
         XCTAssertTrue(FileManager.default.fileExists(atPath: sampleFile.path))
@@ -292,7 +293,7 @@ final class ModelsAndWorkspaceTests: XCTestCase {
         store.removeFromStash(sampleFile)
         XCTAssertTrue(store.stashURLs.isEmpty)
 
-        // Rename + Undo
+        // Rename + Undo + Redo
         store.renameItem(at: sampleFile, to: "renamed.txt", in: store.panes[0])
         let renamedURL = dir1.appendingPathComponent("renamed.txt")
         XCTAssertTrue(FileManager.default.fileExists(atPath: renamedURL.path))
@@ -301,5 +302,106 @@ final class ModelsAndWorkspaceTests: XCTestCase {
         store.undoLastOperation()
         XCTAssertTrue(FileManager.default.fileExists(atPath: sampleFile.path))
         XCTAssertFalse(FileManager.default.fileExists(atPath: renamedURL.path))
+        XCTAssertTrue(store.canRedo)
+
+        store.redoLastOperation()
+        XCTAssertTrue(FileManager.default.fileExists(atPath: renamedURL.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: sampleFile.path))
+    }
+
+    @MainActor
+    func testMultiSelectionModesAndKeyboardNavigation() throws {
+        // Create 6 sample files: f0..f5
+        var urls: [URL] = []
+        var fileItems: [FileItem] = []
+        for idx in 0..<6 {
+            let u = tempDir.appendingPathComponent("f\(idx).txt")
+            try "content \(idx)".write(to: u, atomically: true, encoding: .utf8)
+            urls.append(u)
+            fileItems.append(try XCTUnwrap(FileItem.from(url: u)))
+        }
+
+        // Modifier flag mapping (Windows Ctrl & macOS Cmd parity)
+        XCTAssertEqual(SelectionClickMode.from(modifierFlags: []), .replace)
+        XCTAssertEqual(SelectionClickMode.from(modifierFlags: .control), .toggle)
+        XCTAssertEqual(SelectionClickMode.from(modifierFlags: .command), .toggle)
+        XCTAssertEqual(SelectionClickMode.from(modifierFlags: .shift), .rangeReplace)
+        XCTAssertEqual(SelectionClickMode.from(modifierFlags: [.control, .shift]), .rangeAdd)
+        XCTAssertEqual(SelectionClickMode.from(modifierFlags: [.command, .shift]), .rangeAdd)
+
+        XCTAssertEqual(MarqueeSelectionMode.from(modifierFlags: []), .replace)
+        XCTAssertEqual(MarqueeSelectionMode.from(modifierFlags: .shift), .add)
+        XCTAssertEqual(MarqueeSelectionMode.from(modifierFlags: .control), .toggle)
+        XCTAssertEqual(MarqueeSelectionMode.from(modifierFlags: .command), .toggle)
+
+        let settings = AppSettings(defaults: defaults)
+        settings.showSelectionCheckboxes = true
+        XCTAssertTrue(AppSettings(defaults: defaults).showSelectionCheckboxes)
+
+        let pane = PaneController(id: 0, initialURL: tempDir, settings: settings)
+        pane.items = fileItems
+        pane.displayedItems = fileItems
+
+        // 1. Plain click sets single selection & anchor
+        pane.handleItemClick(urls[1], mode: .replace)
+        XCTAssertEqual(pane.selectedURLs, [urls[1]])
+        XCTAssertEqual(pane.selectionAnchorURL, urls[1])
+        XCTAssertEqual(pane.focusedURL, urls[1])
+
+        // 2. Shift+Click selects contiguous range [1...4] and preserves anchor at 1
+        pane.handleItemClick(urls[4], mode: .rangeReplace)
+        XCTAssertEqual(pane.selectedURLs, Set([urls[1], urls[2], urls[3], urls[4]]))
+        XCTAssertEqual(pane.selectionAnchorURL, urls[1])
+
+        // 3. Subsequent Shift+Click pivots around original anchor 1 -> [0...1]
+        pane.handleItemClick(urls[0], mode: .rangeReplace)
+        XCTAssertEqual(pane.selectedURLs, Set([urls[0], urls[1]]))
+        XCTAssertEqual(pane.selectionAnchorURL, urls[1])
+
+        // 4. Ctrl/Cmd+Click toggles disjoint item and moves anchor to toggled item
+        pane.handleItemClick(urls[3], mode: .toggle)
+        XCTAssertEqual(pane.selectedURLs, Set([urls[0], urls[1], urls[3]]))
+        XCTAssertEqual(pane.selectionAnchorURL, urls[3])
+
+        // 5. Ctrl/Cmd+Shift+Click adds contiguous range [3...5] while preserving [0, 1]
+        pane.handleItemClick(urls[5], mode: .rangeAdd)
+        XCTAssertEqual(pane.selectedURLs, Set([urls[0], urls[1], urls[3], urls[4], urls[5]]))
+        XCTAssertEqual(pane.selectionAnchorURL, urls[3])
+
+        // 6. Invert selection selects only unselected item (urls[2])
+        pane.invertSelection()
+        XCTAssertEqual(pane.selectedURLs, Set([urls[2]]))
+
+        // 7. Marquee selection: replace, add, toggle
+        pane.applyMarqueeSelection(intersecting: Set([urls[0], urls[1]]), baseSelection: pane.selectedURLs, mode: .replace)
+        XCTAssertEqual(pane.selectedURLs, Set([urls[0], urls[1]]))
+
+        let base = pane.selectedURLs
+        pane.applyMarqueeSelection(intersecting: Set([urls[1], urls[2]]), baseSelection: base, mode: .add)
+        XCTAssertEqual(pane.selectedURLs, Set([urls[0], urls[1], urls[2]]))
+
+        pane.applyMarqueeSelection(intersecting: Set([urls[1], urls[3]]), baseSelection: base, mode: .toggle)
+        XCTAssertEqual(pane.selectedURLs, Set([urls[0], urls[3]]))
+
+        // 8. Keyboard Shift+Arrow range extension & Home/End
+        pane.handleItemClick(urls[2], mode: .replace)
+        XCTAssertEqual(pane.moveSelection(delta: 1, extending: true), 3)
+        XCTAssertEqual(pane.moveSelection(delta: 1, extending: true), 4)
+        XCTAssertEqual(pane.selectedURLs, Set([urls[2], urls[3], urls[4]]))
+
+        // 9. Windows Ctrl+Arrow (move focus only) + Ctrl+Space (toggle focused item)
+        XCTAssertEqual(pane.moveFocusOnly(delta: -3), 1)
+        XCTAssertEqual(pane.focusedURL, urls[1])
+        XCTAssertEqual(pane.selectedURLs, Set([urls[2], urls[3], urls[4]])) // selection unchanged
+        pane.toggleFocusedSelection()
+        XCTAssertEqual(pane.selectedURLs, Set([urls[1], urls[2], urls[3], urls[4]]))
+
+        // 10. Boundary navigation & clear selection
+        XCTAssertEqual(pane.moveSelectionToBoundary(isEnd: true, extending: false), 5)
+        XCTAssertEqual(pane.selectedURLs, Set([urls[5]]))
+        pane.clearSelection()
+        XCTAssertTrue(pane.selectedURLs.isEmpty)
+        XCTAssertNil(pane.selectionAnchorURL)
+        XCTAssertNil(pane.focusedURL)
     }
 }

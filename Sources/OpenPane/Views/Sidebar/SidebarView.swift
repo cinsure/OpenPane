@@ -14,14 +14,25 @@ struct SidebarView: View {
     private let homeURL = FileManager.default.homeDirectoryForCurrentUser.standardizedFileURL
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                favoritesSection
-                volumesSection
-                folderTreeSection
+        ScrollViewReader { scrollProxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    favoritesSection
+                    volumesSection
+                    folderTreeSection
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 12)
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 12)
+            .onChange(of: workspace.treeRevealRequest) { _, request in
+                guard let request else { return }
+                showFolderTree = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        scrollProxy.scrollTo(request.url.standardizedFileURL.path, anchor: .center)
+                    }
+                }
+            }
         }
         .frame(minWidth: 205, idealWidth: 235, maxWidth: 320)
         .background(Color(nsColor: .controlBackgroundColor).opacity(0.5))
@@ -40,10 +51,16 @@ struct SidebarView: View {
                     SidebarItemRow(
                         title: friendlyTitle(for: url),
                         icon: favoriteIcon(for: url),
-                        isSelected: isSelected
-                    ) {
-                        workspace.activePane.navigate(to: url)
-                    }
+                        isSelected: isSelected,
+                        onSelect: {
+                            workspace.activePane.navigate(to: url)
+                        },
+                        onDropFiles: { droppedURLs in
+                            let optionHeld = NSEvent.modifierFlags.contains(.option)
+                            let isCrossVol = droppedURLs.first.map { !FileSystemService.shared.sameVolume($0, url) } ?? false
+                            workspace.handleDrop(urls: droppedURLs, onto: url, copy: optionHeld || isCrossVol)
+                        }
+                    )
                     .contextMenu {
                         Button("在新标签页中打开") {
                             workspace.activePane.openNewTab(at: url)
@@ -232,7 +249,24 @@ struct SidebarView: View {
             }
             .buttonStyle(.plain)
 
+            Button {
+                showFolderTree = true
+                workspace.revealCurrentDirectoryInTree()
+            } label: {
+                Image(systemName: "scope")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(settings.autoRevealInTree ? Color.accentColor : Color.secondary)
+                    .frame(width: 18, height: 18)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("在目录树中定位并展开当前目录")
+
             Menu {
+                Toggle("导航时自动展开定位当前目录", isOn: $settings.autoRevealInTree)
+
+                Divider()
+
                 Button {
                     pickFolderForTree()
                 } label: {
@@ -422,11 +456,11 @@ struct SidebarView: View {
                 if let urlData = data as? Data,
                    let url = URL(dataRepresentation: urlData, relativeTo: nil) {
                     lock.lock()
-                    urls.append(url)
+                    urls.append(url.resolvedFileURL)
                     lock.unlock()
                 } else if let url = data as? URL {
                     lock.lock()
-                    urls.append(url)
+                    urls.append(url.resolvedFileURL)
                     lock.unlock()
                 }
             }
@@ -490,16 +524,18 @@ private struct SidebarItemRow: View {
     let title: String
     let icon: String
     let isSelected: Bool
-    let action: () -> Void
+    let onSelect: () -> Void
+    let onDropFiles: ([URL]) -> Void
 
     @State private var isHovered = false
+    @State private var isDropTargeted = false
 
     var body: some View {
-        Button(action: action) {
+        Button(action: onSelect) {
             HStack(spacing: 8) {
                 Image(systemName: icon)
                     .font(.system(size: 13))
-                    .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
+                    .foregroundStyle(isSelected || isDropTargeted ? Color.accentColor : Color.secondary)
                     .frame(width: 18)
                 Text(title)
                     .font(.system(size: 12.5, weight: isSelected ? .semibold : .regular))
@@ -512,15 +548,27 @@ private struct SidebarItemRow: View {
             .background(
                 RoundedRectangle(cornerRadius: 7, style: .continuous)
                     .fill(
-                        isSelected
-                            ? Color.accentColor.opacity(0.16)
-                            : (isHovered ? Color.primary.opacity(0.05) : Color.clear)
+                        isDropTargeted
+                            ? Color.accentColor.opacity(0.22)
+                            : (isSelected
+                                ? Color.accentColor.opacity(0.16)
+                                : (isHovered ? Color.primary.opacity(0.05) : Color.clear))
                     )
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .strokeBorder(isDropTargeted ? Color.accentColor : Color.clear, lineWidth: 1.2)
             )
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .onHover { isHovered = $0 }
+        .onDrop(of: [.fileURL], isTargeted: $isDropTargeted) { providers in
+            loadDroppedFileURLs(providers) { urls in
+                onDropFiles(urls)
+            }
+            return true
+        }
     }
 }
 
@@ -541,6 +589,7 @@ private struct FolderTreeNodeView: View {
     @State private var children: [FileItem]?
     @State private var isLoadingChildren = false
     @State private var isHovered = false
+    @State private var isDropTargeted = false
 
     init(
         url: URL,
@@ -631,13 +680,29 @@ private struct FolderTreeNodeView: View {
             .background(
                 RoundedRectangle(cornerRadius: 6, style: .continuous)
                     .fill(
-                        isSelected
-                            ? Color.accentColor.opacity(0.16)
-                            : (isHovered ? Color.primary.opacity(0.05) : Color.clear)
+                        isDropTargeted
+                            ? Color.accentColor.opacity(0.22)
+                            : (isSelected
+                                ? Color.accentColor.opacity(0.16)
+                                : (isHovered ? Color.primary.opacity(0.05) : Color.clear))
                     )
             )
+            .overlay(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .strokeBorder(isDropTargeted ? Color.accentColor : Color.clear, lineWidth: 1.2)
+            )
+            .id(url.path)
             .help(pathExists ? url.path : "\(url.path)（路径不存在，右键可移除）")
             .onHover { isHovered = $0 }
+            .onDrop(of: [.fileURL], isTargeted: $isDropTargeted) { providers in
+                guard pathExists else { return false }
+                loadDroppedFileURLs(providers) { urls in
+                    let optionHeld = NSEvent.modifierFlags.contains(.option)
+                    let isCrossVol = urls.first.map { !FileSystemService.shared.sameVolume($0, url) } ?? false
+                    workspace.handleDrop(urls: urls, onto: url, copy: optionHeld || isCrossVol)
+                }
+                return true
+            }
             .contextMenu {
                 if pathExists {
                     Button("在新标签页中打开") {
@@ -730,6 +795,27 @@ private struct FolderTreeNodeView: View {
                 Task { await loadChildren() }
             } else {
                 children = nil
+            }
+        }
+        .onChange(of: workspace.treeRevealRequest) { _, request in
+            handleRevealRequest(request)
+        }
+        .onAppear {
+            handleRevealRequest(workspace.treeRevealRequest)
+        }
+    }
+
+    private func handleRevealRequest(_ request: TreeRevealRequest?) {
+        guard let request, pathExists else { return }
+        let targetPath = request.url.standardizedFileURL.path
+        let selfPath = url.path
+        let prefix = selfPath == "/" ? "/" : (selfPath + "/")
+        if targetPath != selfPath && targetPath.hasPrefix(prefix) {
+            if !isExpanded {
+                isExpanded = true
+            }
+            if children == nil && !isLoadingChildren {
+                Task { await loadChildren() }
             }
         }
     }

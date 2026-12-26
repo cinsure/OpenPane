@@ -129,10 +129,10 @@ final class FileSystemService {
         in rootURL: URL,
         query: String,
         showHidden: Bool,
-        maxResults: Int = 300
+        maxResults: Int = 1000
     ) async -> [FileItem] {
-        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return [] }
+        let parsed = SearchQuery.parse(query)
+        guard !parsed.isEmpty else { return [] }
 
         return await Task.detached(priority: .userInitiated) {
             let fm = FileManager.default
@@ -142,24 +142,29 @@ final class FileSystemService {
 
             guard let enumerator = fm.enumerator(
                 at: rootURL,
-                includingPropertiesForKeys: [.nameKey, .isDirectoryKey, .isPackageKey, .isHiddenKey],
+                includingPropertiesForKeys: [
+                    .nameKey,
+                    .isDirectoryKey,
+                    .isPackageKey,
+                    .isHiddenKey,
+                    .fileSizeKey,
+                    .contentModificationDateKey
+                ],
                 options: options
             ) else {
                 return []
             }
 
             var matches: [FileItem] = []
-            let lowerQuery = trimmed.lowercased()
+            let now = Date()
 
             while let next = enumerator.nextObject() as? URL {
                 if Task.isCancelled { break }
-                let name = next.lastPathComponent
-                if name.lowercased().contains(lowerQuery) {
-                    if let item = FileItem.from(url: next) {
-                        matches.append(item)
-                        if matches.count >= maxResults { break }
-                    }
-                }
+                guard let item = FileItem.from(url: next) else { continue }
+                if !parsed.matchesMetadata(item, now: now) { continue }
+                if parsed.requiresContentSearch && !parsed.matchesContent(of: item) { continue }
+                matches.append(item)
+                if matches.count >= maxResults { break }
             }
             return matches
         }.value
@@ -188,6 +193,14 @@ final class FileSystemService {
                 } else {
                     comparison = d1 < d2 ? .orderedAscending : .orderedDescending
                 }
+            case .dateCreated:
+                let d1 = lhs.creationDate ?? .distantPast
+                let d2 = rhs.creationDate ?? .distantPast
+                if d1 == d2 {
+                    comparison = lhs.name.localizedStandardCompare(rhs.name)
+                } else {
+                    comparison = d1 < d2 ? .orderedAscending : .orderedDescending
+                }
             case .size:
                 if lhs.size == rhs.size {
                     comparison = lhs.name.localizedStandardCompare(rhs.name)
@@ -199,6 +212,11 @@ final class FileSystemService {
                 comparison = kindCmp == .orderedSame
                     ? lhs.name.localizedStandardCompare(rhs.name)
                     : kindCmp
+            case .fileExtension:
+                let extCmp = lhs.fileExtension.localizedStandardCompare(rhs.fileExtension)
+                comparison = extCmp == .orderedSame
+                    ? lhs.name.localizedStandardCompare(rhs.name)
+                    : extCmp
             }
 
             return ascending
@@ -404,6 +422,98 @@ final class FileSystemService {
             }
         }
         return trashed
+    }
+
+    func permanentlyDeleteItems(_ urls: [URL]) async throws -> Int {
+        try await Task.detached(priority: .userInitiated) {
+            let fm = FileManager.default
+            var deleted = 0
+            for url in urls {
+                guard fm.fileExists(atPath: url.path) else { continue }
+                try fm.removeItem(at: url)
+                deleted += 1
+            }
+            return deleted
+        }.value
+    }
+
+    func calculateCombinedSize(of urls: [URL]) async -> (bytes: Int64, fileCount: Int, folderCount: Int) {
+        await Task.detached(priority: .utility) {
+            let fm = FileManager.default
+            var totalBytes: Int64 = 0
+            var files = 0
+            var folders = 0
+
+            for url in urls {
+                if Task.isCancelled { break }
+                guard let vals = try? url.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey, .fileSizeKey]) else {
+                    continue
+                }
+                let isDir = vals.isDirectory ?? false
+                let isPkg = vals.isPackage ?? false
+                if isDir && !isPkg {
+                    folders += 1
+                    if let enumerator = fm.enumerator(
+                        at: url,
+                        includingPropertiesForKeys: [.fileSizeKey, .isRegularFileKey, .isDirectoryKey, .isPackageKey],
+                        options: [.skipsPackageDescendants]
+                    ) {
+                        while let child = enumerator.nextObject() as? URL {
+                            if Task.isCancelled { break }
+                            if let cv = try? child.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey, .isDirectoryKey, .isPackageKey]) {
+                                if cv.isDirectory == true && cv.isPackage != true {
+                                    folders += 1
+                                } else if cv.isRegularFile == true {
+                                    totalBytes += Int64(cv.fileSize ?? 0)
+                                    files += 1
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    files += 1
+                    totalBytes += Int64(vals.fileSize ?? 0)
+                }
+            }
+            return (totalBytes, files, folders)
+        }.value
+    }
+
+    // MARK: - Attributes & Permissions
+
+    func fileAttributesInfo(for url: URL) -> (isHidden: Bool, isLocked: Bool, posixMode: Int) {
+        let vals = try? url.resourceValues(forKeys: [.isHiddenKey, .isUserImmutableKey])
+        let attrs = try? FileManager.default.attributesOfItem(atPath: url.path)
+        let posix = (attrs?[.posixPermissions] as? NSNumber)?.intValue ?? 0o644
+        return (
+            isHidden: vals?.isHidden ?? url.lastPathComponent.hasPrefix("."),
+            isLocked: vals?.isUserImmutable ?? false,
+            posixMode: posix & 0o777
+        )
+    }
+
+    func setHidden(_ hidden: Bool, for urls: [URL]) throws {
+        for var url in urls {
+            var values = URLResourceValues()
+            values.isHidden = hidden
+            try url.setResourceValues(values)
+        }
+    }
+
+    func setLocked(_ locked: Bool, for urls: [URL]) throws {
+        for var url in urls {
+            var values = URLResourceValues()
+            values.isUserImmutable = locked
+            try url.setResourceValues(values)
+        }
+    }
+
+    func setPosixPermissions(_ mode: Int, for urls: [URL]) throws {
+        let fm = FileManager.default
+        let masked = mode & 0o777
+        for url in urls {
+            try fm.setAttributes([.posixPermissions: masked], ofItemAtPath: url.path)
+        }
     }
 
     func calculateDirectorySize(at url: URL) async -> (bytes: Int64, itemCount: Int) {
