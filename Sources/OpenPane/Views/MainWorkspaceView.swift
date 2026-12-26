@@ -13,7 +13,11 @@ struct MainWorkspaceView: View {
             VStack(spacing: 0) {
                 HStack(spacing: 0) {
                     if settings.showSidebar {
-                        SidebarView(workspace: workspace, settings: settings)
+                        SidebarView(
+                            workspace: workspace,
+                            activePane: workspace.activePane,
+                            settings: settings
+                        )
                         Divider()
                     }
 

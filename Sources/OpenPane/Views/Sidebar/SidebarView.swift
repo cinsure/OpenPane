@@ -2,16 +2,36 @@ import SwiftUI
 import AppKit
 import UniformTypeIdentifiers
 
+enum SidebarSelectionID: Hashable {
+    case favorite(path: String)
+    case volume(path: String)
+    case treeNode(rootPath: String, nodePath: String)
+
+    var path: String {
+        switch self {
+        case .favorite(let path): return path
+        case .volume(let path): return path
+        case .treeNode(_, let nodePath): return nodePath
+        }
+    }
+}
+
 struct SidebarView: View {
     @ObservedObject var workspace: WorkspaceStore
+    @ObservedObject var activePane: PaneController
     @ObservedObject var settings: AppSettings
 
     @State private var showFavorites = true
     @State private var showVolumes = true
     @State private var showFolderTree = true
     @State private var isFolderTreeDropTargeted = false
+    @State private var selectedItemID: SidebarSelectionID?
 
-    private let homeURL = FileManager.default.homeDirectoryForCurrentUser.standardizedFileURL
+    private let homeURL = FileManager.default.homeDirectoryForCurrentUser.resolvedFileURL
+
+    private var activePath: String {
+        activePane.currentURL.resolvedFileURL.path
+    }
 
     var body: some View {
         ScrollViewReader { scrollProxy in
@@ -24,18 +44,64 @@ struct SidebarView: View {
                 .padding(.horizontal, 10)
                 .padding(.vertical, 12)
             }
+            .onAppear {
+                syncSelectionToActivePath()
+            }
+            .onChange(of: activePath) { _, _ in
+                syncSelectionToActivePath()
+            }
+            .onChange(of: workspace.activePaneIndex) { _, _ in
+                syncSelectionToActivePath()
+            }
             .onChange(of: workspace.treeRevealRequest) { _, request in
                 guard let request else { return }
                 showFolderTree = true
+                let targetPath = request.url.resolvedFileURL.path
+                if let matchingRoot = bestMatchingTreeRoot(for: targetPath) {
+                    selectedItemID = .treeNode(rootPath: matchingRoot, nodePath: targetPath)
+                }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
                     withAnimation(.easeInOut(duration: 0.2)) {
-                        scrollProxy.scrollTo(request.url.standardizedFileURL.path, anchor: .center)
+                        scrollProxy.scrollTo(targetPath, anchor: .center)
                     }
                 }
             }
         }
         .frame(minWidth: 205, idealWidth: 235, maxWidth: 320)
         .background(Color(nsColor: .controlBackgroundColor).opacity(0.5))
+    }
+
+    private func syncSelectionToActivePath() {
+        let current = activePath
+        if let existing = selectedItemID, existing.path == current {
+            return
+        }
+        // Resolve to a single matching entry so at most one sidebar row is highlighted at a time
+        if let favPath = settings.favoritePaths.first(where: { URL(fileURLWithPath: $0).resolvedFileURL.path == current }) {
+            selectedItemID = .favorite(path: URL(fileURLWithPath: favPath).resolvedFileURL.path)
+            return
+        }
+        if let vol = workspace.volumes.first(where: { $0.url.resolvedFileURL.path == current }) {
+            selectedItemID = .volume(path: vol.url.resolvedFileURL.path)
+            return
+        }
+        if let rootPath = bestMatchingTreeRoot(for: current) {
+            selectedItemID = .treeNode(rootPath: rootPath, nodePath: current)
+            return
+        }
+        selectedItemID = nil
+    }
+
+    private func bestMatchingTreeRoot(for targetPath: String) -> String? {
+        let normalizedRoots = settings.folderTreeRootPaths.map { URL(fileURLWithPath: $0).resolvedFileURL.path }
+        // Prefer the most specific (longest path) root containing targetPath
+        return normalizedRoots
+            .filter { root in
+                if root == targetPath { return true }
+                let prefix = root == "/" ? "/" : (root + "/")
+                return targetPath.hasPrefix(prefix)
+            }
+            .max(by: { $0.count < $1.count })
     }
 
     // MARK: - Favorites
@@ -46,14 +112,16 @@ struct SidebarView: View {
 
             if showFavorites {
                 ForEach(settings.favoritePaths, id: \.self) { path in
-                    let url = URL(fileURLWithPath: path)
-                    let isSelected = workspace.activePane.currentURL.standardizedFileURL == url.standardizedFileURL
+                    let url = URL(fileURLWithPath: path).resolvedFileURL
+                    let itemID = SidebarSelectionID.favorite(path: url.path)
+                    let isSelected = selectedItemID == itemID
                     SidebarItemRow(
                         title: friendlyTitle(for: url),
                         icon: favoriteIcon(for: url),
                         isSelected: isSelected,
                         onSelect: {
-                            workspace.activePane.navigate(to: url)
+                            selectedItemID = itemID
+                            activePane.navigate(to: url)
                         },
                         onDropFiles: { droppedURLs in
                             let optionHeld = NSEvent.modifierFlags.contains(.option)
@@ -63,7 +131,7 @@ struct SidebarView: View {
                     )
                     .contextMenu {
                         Button("在新标签页中打开") {
-                            workspace.activePane.openNewTab(at: url)
+                            activePane.openNewTab(at: url)
                         }
                         Button("在终端中打开") {
                             SystemActions.openInTerminal(directory: url)
@@ -89,66 +157,25 @@ struct SidebarView: View {
 
             if showVolumes {
                 ForEach(workspace.volumes) { vol in
-                    let isSelected = workspace.activePane.currentURL.standardizedFileURL == vol.url.standardizedFileURL
-                    Button {
-                        workspace.activePane.navigate(to: vol.url)
-                    } label: {
-                        VStack(alignment: .leading, spacing: 4) {
-                            HStack(spacing: 8) {
-                                Image(nsImage: FileSystemService.shared.icon(for: vol.url, size: 16))
-                                    .resizable()
-                                    .frame(width: 16, height: 16)
-                                Text(vol.name)
-                                    .font(.system(size: 12.5, weight: isSelected ? .semibold : .regular))
-                                    .lineLimit(1)
-                                Spacer()
-                                if vol.isRemovable {
-                                    Button {
-                                        do {
-                                            try SystemActions.ejectVolume(vol.url)
-                                            workspace.showToast("已推出「\(vol.name)」", icon: "eject.fill")
-                                        } catch {
-                                            workspace.showToast(error.localizedDescription, icon: "exclamationmark.triangle.fill", isError: true)
-                                        }
-                                    } label: {
-                                        Image(systemName: "eject.fill")
-                                            .font(.system(size: 10))
-                                            .foregroundStyle(.secondary)
-                                    }
-                                    .buttonStyle(.plain)
-                                    .help("推出磁盘")
-                                }
-                            }
-                            if vol.totalCapacity > 0 {
-                                HStack(spacing: 6) {
-                                    GeometryReader { barGeo in
-                                        ZStack(alignment: .leading) {
-                                            Capsule()
-                                                .fill(Color.primary.opacity(0.1))
-                                            Capsule()
-                                                .fill(vol.usedFraction > 0.9 ? Color.orange : Color.accentColor.opacity(0.75))
-                                                .frame(width: max(4, barGeo.size.width * vol.usedFraction))
-                                        }
-                                    }
-                                    .frame(height: 4)
-
-                                    Text("\(vol.formattedAvailable) 可用")
-                                        .font(.system(size: 10))
-                                        .foregroundStyle(.secondary)
-                                        .fixedSize()
-                                }
-                                .padding(.leading, 24)
+                    let volPath = vol.url.resolvedFileURL.path
+                    let itemID = SidebarSelectionID.volume(path: volPath)
+                    let isSelected = selectedItemID == itemID
+                    SidebarVolumeRow(
+                        volume: vol,
+                        isSelected: isSelected,
+                        onSelect: {
+                            selectedItemID = itemID
+                            activePane.navigate(to: vol.url)
+                        },
+                        onEject: {
+                            do {
+                                try SystemActions.ejectVolume(vol.url)
+                                workspace.showToast("已推出「\(vol.name)」", icon: "eject.fill")
+                            } catch {
+                                workspace.showToast(error.localizedDescription, icon: "exclamationmark.triangle.fill", isError: true)
                             }
                         }
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 6)
-                        .background(
-                            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                .fill(isSelected ? Color.accentColor.opacity(0.16) : Color.clear)
-                        )
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
+                    )
                 }
             }
         }
@@ -186,9 +213,10 @@ struct SidebarView: View {
                 } else {
                     let rootPaths = settings.folderTreeRootPaths
                     ForEach(Array(rootPaths.enumerated()), id: \.element) { index, path in
-                        let url = URL(fileURLWithPath: path).standardizedFileURL
+                        let url = URL(fileURLWithPath: path).resolvedFileURL
                         FolderTreeNodeView(
                             url: url,
+                            rootPath: url.path,
                             displayName: folderTreeDisplayName(for: url),
                             depth: 0,
                             initiallyExpanded: url == homeURL,
@@ -205,7 +233,9 @@ struct SidebarView: View {
                                 settings.removeFolderTreeRoot(url)
                                 workspace.showToast("已从目录树移除「\(folderTreeDisplayName(for: url))」", icon: "folder.badge.minus")
                             },
+                            selectedItemID: $selectedItemID,
                             workspace: workspace,
+                            activePane: activePane,
                             showHidden: settings.showHiddenFiles
                         )
                     }
@@ -520,6 +550,74 @@ struct SidebarView: View {
     }
 }
 
+private struct SidebarVolumeRow: View {
+    let volume: VolumeInfo
+    let isSelected: Bool
+    let onSelect: () -> Void
+    let onEject: () -> Void
+
+    @State private var isHovered = false
+
+    var body: some View {
+        Button(action: onSelect) {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 8) {
+                    Image(nsImage: FileSystemService.shared.icon(for: volume.url, size: 16))
+                        .resizable()
+                        .frame(width: 16, height: 16)
+                    Text(volume.name)
+                        .font(.system(size: 12.5, weight: isSelected ? .semibold : .regular))
+                        .foregroundStyle(isSelected ? Color.primary : Color.primary.opacity(0.9))
+                        .lineLimit(1)
+                    Spacer()
+                    if volume.isRemovable {
+                        Button(action: onEject) {
+                            Image(systemName: "eject.fill")
+                                .font(.system(size: 10))
+                                .foregroundStyle(.secondary)
+                        }
+                        .buttonStyle(.plain)
+                        .help("推出磁盘")
+                    }
+                }
+                if volume.totalCapacity > 0 {
+                    HStack(spacing: 6) {
+                        GeometryReader { barGeo in
+                            ZStack(alignment: .leading) {
+                                Capsule()
+                                    .fill(Color.primary.opacity(0.1))
+                                Capsule()
+                                    .fill(volume.usedFraction > 0.9 ? Color.orange : Color.accentColor.opacity(0.75))
+                                    .frame(width: max(4, barGeo.size.width * volume.usedFraction))
+                            }
+                        }
+                        .frame(height: 4)
+
+                        Text("\(volume.formattedAvailable) 可用")
+                            .font(.system(size: 10))
+                            .foregroundStyle(.secondary)
+                            .fixedSize()
+                    }
+                    .padding(.leading, 24)
+                }
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
+            .background(
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .fill(
+                        isSelected
+                            ? Color.accentColor.opacity(0.20)
+                            : (isHovered ? Color.primary.opacity(0.05) : Color.clear)
+                    )
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovered = $0 }
+    }
+}
+
 private struct SidebarItemRow: View {
     let title: String
     let icon: String
@@ -551,7 +649,7 @@ private struct SidebarItemRow: View {
                         isDropTargeted
                             ? Color.accentColor.opacity(0.22)
                             : (isSelected
-                                ? Color.accentColor.opacity(0.16)
+                                ? Color.accentColor.opacity(0.20)
                                 : (isHovered ? Color.primary.opacity(0.05) : Color.clear))
                     )
             )
@@ -574,6 +672,7 @@ private struct SidebarItemRow: View {
 
 private struct FolderTreeNodeView: View {
     let url: URL
+    let rootPath: String
     let displayName: String
     let depth: Int
     let isRoot: Bool
@@ -582,7 +681,9 @@ private struct FolderTreeNodeView: View {
     let onMoveUp: (() -> Void)?
     let onMoveDown: (() -> Void)?
     let onRemoveRoot: (() -> Void)?
+    @Binding var selectedItemID: SidebarSelectionID?
     @ObservedObject var workspace: WorkspaceStore
+    @ObservedObject var activePane: PaneController
     let showHidden: Bool
 
     @State private var isExpanded: Bool
@@ -593,6 +694,7 @@ private struct FolderTreeNodeView: View {
 
     init(
         url: URL,
+        rootPath: String,
         displayName: String,
         depth: Int,
         initiallyExpanded: Bool = false,
@@ -602,10 +704,13 @@ private struct FolderTreeNodeView: View {
         onMoveUp: (() -> Void)? = nil,
         onMoveDown: (() -> Void)? = nil,
         onRemoveRoot: (() -> Void)? = nil,
+        selectedItemID: Binding<SidebarSelectionID?>,
         workspace: WorkspaceStore,
+        activePane: PaneController,
         showHidden: Bool
     ) {
-        self.url = url.standardizedFileURL
+        self.url = url.resolvedFileURL
+        self.rootPath = rootPath
         self.displayName = displayName
         self.depth = depth
         self.isRoot = isRoot
@@ -614,13 +719,19 @@ private struct FolderTreeNodeView: View {
         self.onMoveUp = onMoveUp
         self.onMoveDown = onMoveDown
         self.onRemoveRoot = onRemoveRoot
+        self._selectedItemID = selectedItemID
         self._isExpanded = State(initialValue: initiallyExpanded)
         self.workspace = workspace
+        self.activePane = activePane
         self.showHidden = showHidden
     }
 
+    private var nodeSelectionID: SidebarSelectionID {
+        .treeNode(rootPath: rootPath, nodePath: url.path)
+    }
+
     private var isSelected: Bool {
-        workspace.activePane.currentURL.standardizedFileURL == url
+        selectedItemID == nodeSelectionID
     }
 
     private var pathExists: Bool {
@@ -647,7 +758,8 @@ private struct FolderTreeNodeView: View {
 
                 Button {
                     if pathExists {
-                        workspace.activePane.navigate(to: url)
+                        selectedItemID = nodeSelectionID
+                        activePane.navigate(to: url)
                     } else {
                         workspace.showToast("目录不存在：\(url.path)", icon: "exclamationmark.triangle.fill", isError: true)
                     }
@@ -683,7 +795,7 @@ private struct FolderTreeNodeView: View {
                         isDropTargeted
                             ? Color.accentColor.opacity(0.22)
                             : (isSelected
-                                ? Color.accentColor.opacity(0.16)
+                                ? Color.accentColor.opacity(0.20)
                                 : (isHovered ? Color.primary.opacity(0.05) : Color.clear))
                     )
             )
@@ -775,10 +887,13 @@ private struct FolderTreeNodeView: View {
                     ForEach(children) { child in
                         FolderTreeNodeView(
                             url: child.url,
+                            rootPath: rootPath,
                             displayName: child.name,
                             depth: depth + 1,
                             initiallyExpanded: false,
+                            selectedItemID: $selectedItemID,
                             workspace: workspace,
+                            activePane: activePane,
                             showHidden: showHidden
                         )
                     }

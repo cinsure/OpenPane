@@ -2,6 +2,11 @@
 
 All notable changes to **OpenPane** will be documented in this file.
 
+## [0.4.1] - 2026-12-26
+### Fixed
+- 修复左侧边栏未直接订阅当前活动窗格（`PaneController`）状态变更导致点击或切换目录时选中背景高亮滞后、错乱的问题。
+- 新增 `SidebarSelectionID` 唯一选中态管理，确保「快速访问」「位置与磁盘」「目录树」之间同一时刻仅高亮当前鼠标选中的唯一项，并统一目录路径标准化匹配。
+
 ## [0.4.0] - 2026-12-26
 ### Added
 - **完整多选体系（兼容 Windows 与 macOS 习惯）**：
